@@ -81,6 +81,7 @@ bindsym $mod+Shift+m exec makoctl mode -a do-not-disturb
 bindsym $mod+Return  exec $term -e tmux
 bindsym $mod+Shift+Return exec $term -e bash
 bindsym $mod+d       exec j4-dmenu-desktop --dmenu='env BEMENU_BACKEND=wayland bemenu -i --nb "#3f3f3f" --nf "#dcdccc" --fn "pango:DejaVu Sans Mono 12"' --term='alacritty'
+bindsym $mod+Shift+d  exec /usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh record
 bindsym $mod+space   exec emojipick --toggle
 bindsym $mod+k       exec anki
 bindsym $mod+c       exec "$term -t calculator -e bc -l -q &!"
@@ -92,7 +93,7 @@ bindsym $mod+m       exec LC_NUMERIC=en_US.utf8 spotify
 bindsym $mod+e       exec subl --new-window
 # unused shortcuts include:
 # $mod+[b j l u w x y z]
-# $mod+Shift+[a b c d g i j k l n o q s t u v w x y z]
+# $mod+Shift+[a b c g i j k l n o q s t u v w x y z]
 
 
 ### AUTOSTART PROGRAMS

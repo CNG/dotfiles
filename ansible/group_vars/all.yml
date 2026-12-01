@@ -276,6 +276,7 @@ packages:
     - simple-scan
     - masterpdfeditor-free  # Older 4.x version of masterpdfeditor, which I paid for but the key doesn't work and support won't reply
     - [ mpv, texlive-meta, anki ]  # See Anki setup in Obsidian notes
+    - hyprwhspr  # speech-to-text
 
 
   sway:

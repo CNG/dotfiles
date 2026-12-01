@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/goodroot/hyprwhspr/main/share/config.schema.json",
+  "external_bindings": true,
+  "transcription_backend": "cohere-transcribe",
+  "mic_osd_enabled": false,
+  "tray_icon_enabled": true,
+  "audio_ducking": true,
+  "model_load_on_startup": false,
+  "recording_mode": "continuous",
+  "continuous_silence_seconds": 0.5,
+  "continuous_silence_threshold": 0,
+  "silence_timeout": 15,
+  "model_idle_unload_minutes": 10
+}
