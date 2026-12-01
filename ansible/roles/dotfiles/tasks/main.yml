@@ -35,6 +35,15 @@
   when: result.rc == 0
   changed_when: result.rc == 0  # grep got results
 
+- name: Configure KDE drag-and-drop behavior
+  lineinfile:
+    path: "/home/{{ user.name }}/.config/kdeglobals"
+    regexp: '^DndBehavior='
+    line: 'DndBehavior=MoveIfSameDevice'
+    insertafter: '^\[KDE\]$'
+  become: yes
+  become_user: "{{ user.name }}"
+
 - name: Set Github author name
   git_config:
     name: user.name
