@@ -75,11 +75,13 @@ default_floating_border normal
 
 ### PROGRAM SHORTCUTS
 set $term alacritty
+set $wlsunset_args -t 3800 -l 37.8 -L -122.3
 bindsym $mod+Shift+e exec sway exit
 bindsym $mod+Shift+v exec sh -c 'cliphist list | bemenu --list 20 -i --nb "#3f3f3f" --nf "#dcdccc" --fn "pango:DejaVu Sans Mono 12" | cliphist decode | wl-copy'
 bindsym $mod+Shift+m exec makoctl mode -a do-not-disturb
 bindsym $mod+Return  exec $term -e tmux
 bindsym $mod+Shift+Return exec $term -e bash
+bindsym $mod+b exec sh -c 'if pgrep -x wlsunset >/dev/null; then pkill -x wlsunset; else wlsunset $wlsunset_args; fi'
 bindsym $mod+d       exec j4-dmenu-desktop --dmenu='env BEMENU_BACKEND=wayland bemenu -i --nb "#3f3f3f" --nf "#dcdccc" --fn "pango:DejaVu Sans Mono 12"' --term='alacritty'
 bindsym $mod+Shift+d  exec /usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh record
 bindsym $mod+space   exec emojipick --toggle
@@ -92,7 +94,7 @@ bindsym $mod+g       exec sh -c 'cd ~/Downloads/phonefetch; WEBKIT_DISABLE_DMABU
 bindsym $mod+m       exec LC_NUMERIC=en_US.utf8 spotify
 bindsym $mod+e       exec subl --new-window
 # unused shortcuts include:
-# $mod+[b j l u w x y z]
+# $mod+[j l u w x y z]
 # $mod+Shift+[a b c g i j k l n o q s t u v w x y z]
 
 
@@ -105,7 +107,7 @@ exec env CLIPHIST_MAX_ITEMS=100 wl-paste --type text --watch ~/.local/bin/cliphi
 exec env CLIPHIST_MAX_ITEMS=100 wl-paste --type image --watch cliphist store
 # exec trickle -u 1024 -d 10240 insync start # GDrive manager
 exec insync start   # GDrive manager
-exec wlsunset -t 3800 -l 37.8 -L -122.3  # blue light reduction at night
+exec wlsunset $wlsunset_args
 exec nm-applet      # network manager
 exec blueman-applet # bluetooth manager
 #exec ~/.local/bin/on_device_change
