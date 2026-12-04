@@ -10,14 +10,16 @@ set {
     $background_3840 /usr/share/backgrounds/greeter_3840.jpg
 }
 
-output * bg $background_3840 fill
-output eDP-1 {
+output * {
+  bg $background_3840 fill
   render_bit_depth 10
-  hdr on
+  hdr off
+}
+output eDP-1 {
   # scale 1.25
   bg $background_2880 fill
 }
-bindsym $mod+Shift+h output eDP-1 hdr toggle
+bindsym $mod+Shift+h output * hdr toggle
 
 bindsym {
     $mod+$alt+1 exec way-displays --set SCALE eDP-1 0.50

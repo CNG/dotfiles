@@ -5,6 +5,13 @@
   become: yes
   become_user: aur_builder
 
+- name: Configure Sway Wayland session
+  copy:
+    src: sway.desktop
+    dest: /usr/share/wayland-sessions/sway.desktop
+    mode: 0644
+  become: yes
+
 - name: Ensure user config directory exists
   file:
     path: "/home/{{ user.name }}/.config"

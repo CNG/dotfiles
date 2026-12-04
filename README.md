@@ -227,7 +227,8 @@ and [`ansible/roles/greeter/files/regreet-config.toml`](ansible/roles/greeter/fi
 When you select Sway in ReGreet, it launches the logged-in desktop using the
 Sway Wayland session entry at `/usr/share/wayland-sessions/sway.desktop`. This
 starts a separate Sway process from the temporary Sway instance that displays
-the login screen.
+the login screen. The Sway role deploys that session entry with
+`WLR_RENDERER=vulkan` set for the desktop session to allow for HDR10.
 
 ## Terminal: Alacritty, Zsh and Tmux
 
