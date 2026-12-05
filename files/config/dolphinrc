@@ -2,6 +2,11 @@
 ShowOpenTerminal=false
 ShowViewMode=false
 
+[DetailsMode]
+HighlightEntireRow=false
+LeftPadding=0
+RightPadding=0
+
 [General]
 BrowseThroughArchives=true
 CloseSplitViewChoice=InactiveView

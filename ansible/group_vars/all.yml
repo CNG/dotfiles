@@ -232,6 +232,8 @@ packages:
     - mediainfo-gui
     - handbrake
     - jhead
+    - plex-desktop
+    - [ gst-libav, gst-plugins-good ]  # h.264 video support for GStreamer
   media_extra:
     - calibre  # e-book management
     - losslesscut  # video trim

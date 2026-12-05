@@ -92,7 +92,7 @@ bindsym $mod+c       exec "$term -t calculator -e bc -l -q &!"
 bindsym $mod+f       exec dolphin
 bindsym $mod+i       exec firefox
 bindsym $mod+o       exec obsidian
-bindsym $mod+g       exec sh -c 'cd ~/Downloads/phonefetch; WEBKIT_DISABLE_DMABUF_RENDERER=1 open-grind'
+bindsym $mod+g       exec sh -c 'cd ~/Downloads/phonefetch; open-grind'
 bindsym $mod+m       exec LC_NUMERIC=en_US.utf8 spotify
 bindsym $mod+e       exec subl --new-window
 # unused shortcuts include:
@@ -144,7 +144,7 @@ for_window {
     [class="vlc"] $fl
     [app_id="org.kde.digikam" title="New Album — digiKam"] $fl
     [app_id="org.kde.digikam" title="Image Editor"] $fl
-    [app_id="open-grind" title="Save media"] $fl
+    [app_id="open-grind" title="Save.*"] $fl
     [app_id="Alacritty" title="calculator"] $fl
     # Targeting Zoom popups only by excluding "Meeting" and "Zoom Workplace" and "Zoom Workplace - Free account", which are the titles of the main windows.
     [instance="^zoom$" class="^zoom$" title="^(?!Meeting$)(?!Zoom Workplace)"] $fl
