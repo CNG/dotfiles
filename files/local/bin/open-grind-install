@@ -1,0 +1,4 @@
+mkdir -p /tmp/open-grind
+cd /tmp/open-grind
+wget https://git.opengrind.org/open-grind/open-grind/raw/branch/main/ci/aur/PKGBUILD
+makepkg -si

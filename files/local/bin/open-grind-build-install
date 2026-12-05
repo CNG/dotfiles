@@ -1,0 +1,47 @@
+# This is to manually build Open Grind to apply save all media patch from
+# https://git.opengrind.org/open-grind/open-grind/issues/250#issuecomment-4545
+
+mkdir -p ~/open-grind
+cd ~/open-grind
+git clone https://git.opengrind.org/open-grind/open-grind.git
+cd ~/open-grind/open-grind
+git submodule update --init --recursive
+# git checkout --force v0.1.0-beta.5.1
+
+# Check out state when this patch was created
+git checkout --force 4d208814ad
+curl -o save-media.patch https://git.opengrind.org/attachments/ab66170c-19b6-4a37-80a3-e8247e2cf74e
+git apply save-media.patch
+
+# Fix tauri version errors
+bun add @tauri-apps/plugin-upload@2.4.1 \
+        @tauri-apps/plugin-fs@2.5.0
+bun install
+cd src-tauri
+cargo update -p tauri-plugin-upload
+cargo update -p tauri-plugin-fs
+cd ..
+# bun run tauri build --bundles deb
+bun run package:linux
+# above line instead of next two
+
+# yay -S podman bun debtap
+# Then two build commands from https://git.opengrind.org/open-grind/open-grind/src/branch/main/BUILDING.md
+# podman build -t open-grind-linux ci/linux
+# podman run --rm -v "$PWD:/work" open-grind-linux sh ci/linux/build.sh
+
+# debtap didn't work due to gtk dependency, so we'll try PKGBUILD method
+# sudo debtap -u
+# cd src-tauri/target/release/bundle/deb
+# Jesus due to bug in debtap 3.6.3 need to replace
+# grep -E '*.files?(.[[:digit:]]{3})'
+# with
+# grep -E '\.files?(\.[[:digit:]]{3})?$'
+# in sudoedit /usr/bin/debtap
+# sudo debtap open-grind-v0.1.0-rc.1-dev-linux-x86_64.deb
+
+cd ~/open-grind
+wget https://git.opengrind.org/open-grind/open-grind/raw/branch/main/ci/aur/PKGBUILD
+vim PKGBUILD
+# update ver
+# follow https://chatgpt.com/s/t_6ade59c354ac8191b59a881580d9ed8b
