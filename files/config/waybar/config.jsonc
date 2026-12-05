@@ -115,8 +115,9 @@
         "format": " {}",
         "interval": 5,
         "signal": 8,
-        "on-scroll-up": "$HOME/.local/bin/monitor-brightness up",
-        "on-scroll-down": "$HOME/.local/bin/monitor-brightness down",
+        "on-click": "$HOME/.local/bin/monitor-brightness max",
+        "on-scroll-up": "$HOME/.local/bin/monitor-brightness down",
+        "on-scroll-down": "$HOME/.local/bin/monitor-brightness up",
         "tooltip": false
     },
     "battery": {
@@ -153,6 +154,8 @@
     },
     "pulseaudio": {
         // "scroll-step": 1, // %, can be a float
+        "reverse-scrolling": true,
+        "reverse-mouse-scrolling": true,
         "format": "{volume}% {icon} {format_source}",
         "format-bluetooth": "{volume}% {icon} {format_source}",
         "format-bluetooth-muted": " {icon} {format_source}",

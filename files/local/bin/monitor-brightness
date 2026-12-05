@@ -23,11 +23,27 @@ case "${1:-}" in
     up|down)
         delta=+
         [[ "$1" == down ]] && delta=-
-        ddcutil --display "$display" setvcp "$vcp_code" "$delta" 5
+        ddcutil --display "$display" --noverify setvcp "$vcp_code" "$delta" 5
+        pkill -RTMIN+8 -x waybar
+        ;;
+    max)
+        maximum=$(ddcutil --display "$display" getvcp "$vcp_code" --brief |
+            awk -v code="$vcp_code" '
+                $1 == "VCP" && $2 == code && $5 ~ /^[0-9]+$/ {
+                    if ($5 == 0) exit 1
+                    print $5
+                    found = 1
+                    exit
+                }
+                END {
+                    if (!found) exit 1
+                }
+            ')
+        ddcutil --display "$display" --noverify setvcp "$vcp_code" "$maximum"
         pkill -RTMIN+8 -x waybar
         ;;
     *)
-        printf 'Usage: %s {get|up|down}\n' "$0" >&2
+        printf 'Usage: %s {get|up|down|max}\n' "$0" >&2
         exit 2
         ;;
 esac

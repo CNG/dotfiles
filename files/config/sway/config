@@ -8,9 +8,10 @@ set {
     $mod mod4
     $lid eDP-1
     $external AW3926QW
-    $background_2880 /usr/share/backgrounds/greeter_2880.png
-    $background_3840 /usr/share/backgrounds/greeter_3840.png
-    $background_5120 /usr/share/backgrounds/greeter_5120.png
+    $wallpaper_dir /usr/share/backgrounds
+    $background_2880 $wallpaper_dir/greeter_2880.png
+    $background_3840 $wallpaper_dir/greeter_3840.png
+    $background_5120 `find $wallpaper_dir -name "*5120*.png" | shuf -n 1`
 }
 
 output * {

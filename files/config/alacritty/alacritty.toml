@@ -141,7 +141,7 @@ semantic_escape_chars = ",│`|:\"' ()[]{}<>"
 [window]
 decorations = "none"
 dynamic_title = true
-opacity = 0.8
+opacity = 0.9
 
 [window.dimensions]
 columns = 0
