@@ -6,7 +6,7 @@
   "tray_icon_enabled": true,
   "audio_ducking": true,
   "model_load_on_startup": false,
-  "recording_mode": "continuous",
+  "recording_mode": "toggle",
   "continuous_silence_seconds": 0.5,
   "continuous_silence_threshold": 0,
   "silence_timeout": 15,

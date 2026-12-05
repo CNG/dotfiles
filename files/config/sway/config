@@ -90,7 +90,9 @@ bindsym $mod+Return  exec $term -e tmux
 bindsym $mod+Shift+Return exec $term -e bash
 bindsym $mod+b exec sh -c 'if pgrep -x wlsunset >/dev/null; then pkill -x wlsunset; else wlsunset $wlsunset_args; fi'
 bindsym $mod+d       exec j4-dmenu-desktop --dmenu='env BEMENU_BACKEND=wayland bemenu -i --nb "#3f3f3f" --nf "#dcdccc" --fn "pango:DejaVu Sans Mono 12"' --term='alacritty'
-bindsym $mod+Shift+d  exec /usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh record
+bindsym $mod+Shift+d exec /usr/lib/hyprwhspr/config/hyprland/hyprwhspr-tray.sh record start
+# bindsym $mod+Shift+d exec hyprwhspr record start
+# bindsym --release $mod+Shift+d exec hyprwhspr record stop
 bindsym $mod+space   exec emojipick --toggle
 bindsym $mod+k       exec anki
 bindsym $mod+c       exec "$term -t calculator -e bc -l -q &!"
