@@ -8,9 +8,9 @@ set {
     $mod mod4
     $lid eDP-1
     $external AW3926QW
-    $background_2880 /usr/share/backgrounds/greeter_2880.jpg
-    $background_3840 /usr/share/backgrounds/greeter_3840.jpg
-    $background_5120 /usr/share/backgrounds/greeter_5120.jpg
+    $background_2880 /usr/share/backgrounds/greeter_2880.png
+    $background_3840 /usr/share/backgrounds/greeter_3840.png
+    $background_5120 /usr/share/backgrounds/greeter_5120.png
 }
 
 output * {

@@ -20,19 +20,19 @@
 - name: Push greeter background for 5K
   copy:
     src: taipei_cyberpunk_5120x2160.png
-    dest: /usr/share/backgrounds/greeter_5120.jpg
+    dest: /usr/share/backgrounds/greeter_5120.png
     mode: 0666
 
 - name: Push greeter background for 4K
   copy:
     src: taipei_cyberpunk_3840x2160.png
-    dest: /usr/share/backgrounds/greeter_3840.jpg
+    dest: /usr/share/backgrounds/greeter_3840.png
     mode: 0666
 
 - name: Push greeter background for laptop
   copy:
     src: taipei_cyberpunk_2880x1800.png
-    dest: /usr/share/backgrounds/greeter_2880.jpg
+    dest: /usr/share/backgrounds/greeter_2880.png
     mode: 0666
 
 - name: Create Sway config file
