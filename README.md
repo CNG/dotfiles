@@ -320,3 +320,10 @@ directories such as `/etc/cron.daily/`.
 [Cron]: https://wiki.archlinux.org/index.php/Cron
 [timers]: https://wiki.archlinux.org/index.php/Systemd/Timers
 [fahidlecheck]: https://github.com/CNG/dotfiles/tree/c57326de205415eb28501a9b50df628c51415956/ansible/roles/fah/files
+
+### Credits
+
+The original Taipei background I was using, I later learned, is by [Romain
+Trystram](https://romaintrystram.myportfolio.com/i-like-architecture-n2). A 5K
+adaptation I used ChatGPT to create was based on the [free license image](https://www.pexels.com/photo/an-aerial-shot-of-the-city-of-taipei-11720347/)
+from [Jimmy Liao](https://www.pexels.com/@jimmy-liao-3615017/).
