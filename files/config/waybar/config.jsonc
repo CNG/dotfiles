@@ -25,6 +25,7 @@
         // "temperature",
         "backlight",
         "backlight/slider",
+        "custom/monitor-brightness",
         "disk",
         "tray",
         "battery",
@@ -108,6 +109,15 @@
         // "device": "acpi_video1",
         "format": "{percent}% {icon}",
         "format-icons": ["", "", "", "", "", "", "", "", ""]
+    },
+    "custom/monitor-brightness": {
+        "exec": "$HOME/.local/bin/monitor-brightness get",
+        "format": " {}",
+        "interval": 5,
+        "signal": 8,
+        "on-scroll-up": "$HOME/.local/bin/monitor-brightness up",
+        "on-scroll-down": "$HOME/.local/bin/monitor-brightness down",
+        "tooltip": false
     },
     "battery": {
         "interval": 5,

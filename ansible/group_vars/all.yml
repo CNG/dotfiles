@@ -309,6 +309,7 @@ packages:
     - wdisplays
     - way-displays
     - brightnessctl
+    - ddcutil
     - ddcci-driver-linux-dkms
     - grim
     - slurp

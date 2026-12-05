@@ -5,6 +5,37 @@
   become: yes
   become_user: aur_builder
 
+- name: Load i2c-dev for DDC monitor control
+  copy:
+    src: i2c-dev.conf
+    dest: /etc/modules-load.d/i2c-dev.conf
+    mode: 0644
+
+- name: Load i2c-dev now
+  command: modprobe i2c-dev
+  args:
+    creates: /sys/module/i2c_dev
+
+- name: Allow the video group to access DDC I2C devices
+  copy:
+    src: 45-ddcutil-i2c.rules
+    dest: /etc/udev/rules.d/45-ddcutil-i2c.rules
+    mode: 0644
+
+- name: Reload udev rules for DDC I2C devices
+  command: udevadm control --reload-rules
+  changed_when: false
+
+- name: Apply DDC I2C device permissions
+  command: udevadm trigger --subsystem-match=i2c-dev
+  changed_when: false
+
+- name: Add user to the video group for DDC monitor control
+  user:
+    name: "{{ user.name }}"
+    groups: video
+    append: yes
+
 - name: Configure Sway Wayland session
   copy:
     src: sway.desktop

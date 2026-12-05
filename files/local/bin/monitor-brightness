@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+display=1
+vcp_code=10
+
+case "${1:-}" in
+    get)
+        value=$(ddcutil --display "$display" getvcp "$vcp_code" --brief |
+            awk -v code="$vcp_code" '
+                $1 == "VCP" && $2 == code && $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ {
+                    if ($5 == 0) exit 1
+                    printf "%d%%\n", ($4 * 100 / $5 + 0.5)
+                    found = 1
+                    exit
+                }
+                END {
+                    if (!found) exit 1
+                }
+            ')
+        printf '%s\n' "$value"
+        ;;
+    up|down)
+        delta=+
+        [[ "$1" == down ]] && delta=-
+        ddcutil --display "$display" setvcp "$vcp_code" "$delta" 5
+        pkill -RTMIN+8 -x waybar
+        ;;
+    *)
+        printf 'Usage: %s {get|up|down}\n' "$0" >&2
+        exit 2
+        ;;
+esac

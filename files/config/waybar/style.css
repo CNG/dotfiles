@@ -82,6 +82,7 @@ button:hover {
 #disk,
 #temperature,
 #backlight,
+#custom-monitor-brightness,
 #network,
 #pulseaudio,
 #wireplumber,
@@ -190,6 +191,11 @@ label:focus {
 #backlight {
     background-color: rgba(0, 224, 255, 0.16);
     color: #52eaff;
+}
+
+#custom-monitor-brightness {
+    background-color: rgba(255, 190, 74, 0.2);
+    color: #ffd27a;
 }
 
 #network {
