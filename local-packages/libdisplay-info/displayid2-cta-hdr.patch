@@ -1,0 +1,924 @@
+diff --git a/di-edid-decode/displayid2.c b/di-edid-decode/displayid2.c
+index 255ee78..7a8bc59 100644
+--- a/di-edid-decode/displayid2.c
++++ b/di-edid-decode/displayid2.c
+@@ -31,14 +31,63 @@ displayid2_product_primary_use_case_name(enum di_displayid2_product_primary_use_
+ 	abort(); /* unreachable */
+ }
+ 
++static const char *
++displayid2_data_block_tag_name(enum di_displayid2_data_block_tag tag)
++{
++	switch (tag) {
++	case DI_DISPLAYID2_DATA_BLOCK_PRODUCT_ID:
++		return "Product Identification Data Block (0x20)";
++	case DI_DISPLAYID2_DATA_BLOCK_DISPLAY_PARAMS:
++		return "Display Parameters Data Block (0x21)";
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_VII_TIMING:
++		return "Video Timing Modes Type 7 - Detailed Timings Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_VIII_TIMING:
++		return "Video Timing Modes Type 8 - Enumerated Timing Codes Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_IX_TIMING:
++		return "Video Timing Modes Type 9 - Formula-based Timings Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_DYN_TIMING_RANGE_LIMITS:
++		return "Dynamic Video Timing Range Limits Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_DISPLAY_INTERFACE_FEATURES:
++		return "Display Interface Features Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_STEREO_DISPLAY_INTERFACE:
++		return "Stereo Display Interface Data Block (0x27)";
++	case DI_DISPLAYID2_DATA_BLOCK_TILED_DISPLAY_TOPO:
++		return "Tiled Display Topology Data Block (0x28)";
++	case DI_DISPLAYID2_DATA_BLOCK_CONTAINERID:
++		return "ContainerID Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_X_TIMING:
++		return "Video Timing Modes Type 10 - Formula-based Timings Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_ADAPTIVE_SYNC:
++		return "Adaptive Sync Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_ARVR_HMD:
++		return "ARVR_HMD Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_ARVR_LAYER:
++		return "ARVR_Layer Data Block";
++	case DI_DISPLAYID2_DATA_BLOCK_CTA861:
++		return "CTA-861 DisplayID Data Block";
++	}
++	abort(); /* unreachable */
++}
++
+ void
+ print_displayid2(const struct di_displayid2 *displayid2)
+ {
+ 	enum di_displayid2_product_primary_use_case use_case;
++	const struct di_displayid2_data_block *const *data_blocks;
++	const struct di_displayid2_data_block *data_block;
++	enum di_displayid2_data_block_tag tag;
++	size_t i;
+ 
+ 	printf("  Version: 2.%d\n", di_displayid2_get_revision(displayid2));
+ 
+ 	use_case = di_displayid2_get_product_primary_use_case(displayid2);
+ 	printf("  Display Product Primary Use Case: %s\n",
+ 	       displayid2_product_primary_use_case_name(use_case));
++
++	data_blocks = di_displayid2_get_data_blocks(displayid2);
++	for (i = 0; data_blocks[i] != NULL; i++) {
++		data_block = data_blocks[i];
++		tag = di_displayid2_data_block_get_tag(data_block);
++		printf("  %s:\n", displayid2_data_block_tag_name(tag));
++	}
+ }
+diff --git a/displayid2.c b/displayid2.c
+index 41167fa..6ab9c7b 100644
+--- a/displayid2.c
++++ b/displayid2.c
+@@ -1,17 +1,171 @@
+ #include <errno.h>
++#include <inttypes.h>
++#include <stdlib.h>
++#include <sys/types.h>
+ 
+ #include "bits.h"
+ #include "displayid.h"
+ #include "displayid2.h"
+ 
+ /**
+- * The size of the mandatory fields in a DisplayID v2 section.
++ * The size of a DisplayID v2 section header.
+  */
+-#define DISPLAYID2_MIN_SIZE 5
++#define DISPLAYID2_HEADER_SIZE 4
++/**
++ * The size of the mandatory fields in a DisplayID v2 section (header + checksum).
++ */
++#define DISPLAYID2_MIN_SIZE (DISPLAYID2_HEADER_SIZE + 1)
+ /**
+  * The maximum size of a DisplayID v2 section.
+  */
+ #define DISPLAYID2_MAX_SIZE 256
++/**
++ * The size of a DisplayID v2 data block header (tag, revision and size).
++ */
++#define DISPLAYID2_DATA_BLOCK_HEADER_SIZE 3
++
++static void
++add_failure(struct di_displayid2 *displayid2, const char fmt[], ...)
++{
++	va_list args;
++
++	va_start(args, fmt);
++	_di_logger_va_add_failure(displayid2->logger, fmt, args);
++	va_end(args);
++}
++
++static bool
++parse_cta861_block(struct di_displayid2 *displayid2, struct di_displayid2_data_block *data_block,
++		   const uint8_t *data, size_t size)
++{
++	struct di_cta cta;
++	size_t i;
++	uint8_t data_block_tag, data_block_size;
++	struct di_cta_data_block *cta_data_block;
++
++	cta = (struct di_cta){
++		/* The DisplayID block doesn't specify the CTA revision. Use
++		 * the latest one to silence warnings. */
++		.revision = 3,
++		.logger = displayid2->logger,
++	};
++
++	i = 0x03;
++	while (i < size) {
++		data_block_size = get_bit_range(data[i], 4, 0);
++		data_block_tag = get_bit_range(data[i], 7, 5);
++
++		if (data_block_size > size - i - 1) {
++			add_failure(displayid2,
++				    "CTA data block size (%" PRIu8 ") exceeds number of remaining bytes (%zu)",
++				    data_block_size, size - i - 1);
++			break;
++		}
++
++		if (!_di_cta_data_block_parse(&cta, data_block_tag,
++					      &data[i + 1], data_block_size, &cta_data_block)) {
++			return false;
++		}
++
++		if (cta_data_block != NULL) {
++			assert(data_block->cta861.data_blocks_len < DISPLAYID2_CTA861_MAX_DATA_BLOCKS);
++			data_block->cta861.data_blocks[data_block->cta861.data_blocks_len++] = cta_data_block;
++		}
++
++		i += 1 + data_block_size;
++	}
++
++	return true;
++}
++
++static ssize_t
++parse_data_block(struct di_displayid2 *displayid2, const uint8_t *data,
++		 size_t size)
++{
++	uint8_t tag;
++	size_t data_block_size;
++	struct di_displayid2_data_block *data_block = NULL;
++
++	assert(size >= DISPLAYID2_DATA_BLOCK_HEADER_SIZE);
++
++	tag = data[0x00];
++	data_block_size = (size_t) data[0x02] + DISPLAYID2_DATA_BLOCK_HEADER_SIZE;
++	if (data_block_size > size) {
++		add_failure(displayid2,
++			    "The length of this DisplayID data block (%d) exceeds the number of bytes remaining (%zu)",
++			    data_block_size, size);
++		goto skip;
++	}
++
++	data_block = calloc(1, sizeof(*data_block));
++	if (!data_block)
++		goto error;
++
++	switch (tag) {
++	case DI_DISPLAYID2_DATA_BLOCK_CTA861:
++		if (!parse_cta861_block(displayid2, data_block, data, data_block_size)) {
++			goto error;
++		}
++		break;
++	case DI_DISPLAYID2_DATA_BLOCK_PRODUCT_ID:
++	case DI_DISPLAYID2_DATA_BLOCK_DISPLAY_PARAMS:
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_VII_TIMING:
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_VIII_TIMING:
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_IX_TIMING:
++	case DI_DISPLAYID2_DATA_BLOCK_DYN_TIMING_RANGE_LIMITS:
++	case DI_DISPLAYID2_DATA_BLOCK_DISPLAY_INTERFACE_FEATURES:
++	case DI_DISPLAYID2_DATA_BLOCK_STEREO_DISPLAY_INTERFACE:
++	case DI_DISPLAYID2_DATA_BLOCK_TILED_DISPLAY_TOPO:
++	case DI_DISPLAYID2_DATA_BLOCK_CONTAINERID:
++	case DI_DISPLAYID2_DATA_BLOCK_TYPE_X_TIMING:
++	case DI_DISPLAYID2_DATA_BLOCK_ADAPTIVE_SYNC:
++	case DI_DISPLAYID2_DATA_BLOCK_ARVR_HMD:
++	case DI_DISPLAYID2_DATA_BLOCK_ARVR_LAYER:
++		break; /* Supported */
++	case 0x7E:
++		goto skip; /* Vendor-specific */
++	default:
++		add_failure(displayid2,
++			    "Unknown DisplayID v2 Data Block (0x%" PRIx8 ", length %" PRIu8 ")",
++			    tag, data_block_size - DISPLAYID2_DATA_BLOCK_HEADER_SIZE);
++		goto skip;
++	}
++
++	data_block->tag = tag;
++
++	assert(displayid2->data_blocks_len < DISPLAYID2_MAX_DATA_BLOCKS);
++	displayid2->data_blocks[displayid2->data_blocks_len++] = data_block;
++	return (ssize_t) data_block_size;
++
++skip:
++	free(data_block);
++	return (ssize_t) data_block_size;
++
++error:
++	free(data_block);
++	return -1;
++}
++
++static bool
++is_all_zeroes(const uint8_t *data, size_t size)
++{
++	size_t i;
++
++	for (i = 0; i < size; i++) {
++		if (data[i] != 0)
++			return false;
++	}
++
++	return true;
++}
++
++static bool
++is_data_block_end(const uint8_t *data, size_t size)
++{
++	if (size < DISPLAYID2_DATA_BLOCK_HEADER_SIZE)
++		return true;
++	return is_all_zeroes(data, DISPLAYID2_DATA_BLOCK_HEADER_SIZE);
++}
+ 
+ static bool
+ validate_checksum(const uint8_t *data, size_t size)
+@@ -30,7 +184,8 @@ bool
+ _di_displayid2_parse(struct di_displayid2 *displayid2, const uint8_t *data,
+ 		     size_t size, struct di_logger *logger)
+ {
+-	size_t section_size;
++	size_t section_size, i, max_data_block_size;
++	ssize_t data_block_size;
+ 	int version;
+ 	uint8_t product_primary_use_case;
+ 
+@@ -77,10 +232,53 @@ _di_displayid2_parse(struct di_displayid2 *displayid2, const uint8_t *data,
+ 		return false;
+ 	}
+ 
++	i = DISPLAYID2_HEADER_SIZE;
++	max_data_block_size = 0;
++	while (i < section_size - 1) {
++		max_data_block_size = section_size - 1 - i;
++		if (is_data_block_end(&data[i], max_data_block_size))
++			break;
++		data_block_size = parse_data_block(displayid2, &data[i],
++						   max_data_block_size);
++		if (data_block_size < 0)
++			return false;
++		assert(data_block_size > 0);
++		i += (size_t) data_block_size;
++	}
++	if (!is_all_zeroes(&data[i], max_data_block_size)) {
++		if (max_data_block_size < DISPLAYID2_DATA_BLOCK_HEADER_SIZE) {
++			add_failure(displayid2,
++				    "Not enough bytes remain (%zu) for a DisplayID data block and the DisplayID filler is non-0.",
++				    max_data_block_size);
++		} else {
++			add_failure(displayid2, "Padding: Contains non-zero bytes.");
++		}
++	}
++
+ 	displayid2->logger = NULL;
+ 	return true;
+ }
+ 
++static void
++data_block_destroy(struct di_displayid2_data_block *data_block)
++{
++	size_t i;
++
++	for (i = 0; i < data_block->cta861.data_blocks_len; i++)
++		_di_cta_data_block_destroy(data_block->cta861.data_blocks[i]);
++
++	free(data_block);
++}
++
++void
++_di_displayid2_finish(struct di_displayid2 *displayid2)
++{
++	size_t i;
++
++	for (i = 0; i < displayid2->data_blocks_len; i++)
++		data_block_destroy(displayid2->data_blocks[i]);
++}
++
+ int
+ di_displayid2_get_revision(const struct di_displayid2 *displayid2)
+ {
+@@ -92,3 +290,24 @@ di_displayid2_get_product_primary_use_case(const struct di_displayid2 *displayid
+ {
+ 	return displayid2->product_primary_use_case;
+ }
++
++const struct di_displayid2_data_block *const *
++di_displayid2_get_data_blocks(const struct di_displayid2 *displayid2)
++{
++	return (const struct di_displayid2_data_block *const *) displayid2->data_blocks;
++}
++
++enum di_displayid2_data_block_tag
++di_displayid2_data_block_get_tag(const struct di_displayid2_data_block *data_block)
++{
++	return data_block->tag;
++}
++
++const struct di_cta_data_block *const *
++di_displayid2_data_block_get_cta_data_blocks(const struct di_displayid2_data_block *data_block)
++{
++	if (data_block->tag != DI_DISPLAYID2_DATA_BLOCK_CTA861) {
++		return NULL;
++	}
++	return (const struct di_cta_data_block *const *) data_block->cta861.data_blocks;
++}
+diff --git a/edid.c b/edid.c
+index 45ad13f..fa5da8f 100644
+--- a/edid.c
++++ b/edid.c
+@@ -1380,6 +1380,7 @@ _di_edid_destroy(struct di_edid *edid)
+ 			break;
+ 		case DI_EDID_EXT_DISPLAYID:
+ 			_di_displayid_finish(&ext->displayid);
++			_di_displayid2_finish(&ext->displayid2);
+ 			break;
+ 		default:
+ 			break; /* Nothing to do */
+diff --git a/include/displayid2.h b/include/displayid2.h
+index e82eae6..a58c87f 100644
+--- a/include/displayid2.h
++++ b/include/displayid2.h
+@@ -11,17 +11,54 @@
+ 
+ #include <libdisplay-info/displayid2.h>
+ 
++#include "cta.h"
+ #include "log.h"
+ 
++/**
++ * The maximum number of data blocks in a DisplayID v2 section.
++ *
++ * A DisplayID v2 section has a maximum payload size of 251 bytes (256 bytes
++ * maximum size, 5 bytes header), and each data block has a minimum size of
++ * 3 bytes.
++ */
++#define DISPLAYID2_MAX_DATA_BLOCKS 83
++
++/**
++ * The maximum number of CTA data blocks in a DisplayID v2 CTA-861 data block.
++ *
++ * A DisplayID v2 section has a maximum payload size of 251 bytes (256 bytes
++ * maximum size, 5 bytes header), a DisplayID v2 data block has a maximum
++ * payload size of 248 bytes (3 bytes header), and each CTA data block takes at
++ * least 1 byte.
++ */
++#define DISPLAYID2_CTA861_MAX_DATA_BLOCKS 248
++
+ struct di_displayid2 {
+ 	int revision;
+ 	enum di_displayid2_product_primary_use_case product_primary_use_case;
+ 
++	struct di_displayid2_data_block *data_blocks[DISPLAYID2_MAX_DATA_BLOCKS + 1];
++	size_t data_blocks_len;
++
+ 	struct di_logger *logger;
+ };
+ 
++struct di_displayid2_data_block {
++	enum di_displayid2_data_block_tag tag;
++
++	/* Used for DI_DISPLAYID2_DATA_BLOCK_CTA861 */
++	struct {
++		/* NULL-terminated */
++		struct di_cta_data_block *data_blocks[DISPLAYID2_CTA861_MAX_DATA_BLOCKS + 1];
++		size_t data_blocks_len;
++	} cta861;
++};
++
+ bool
+ _di_displayid2_parse(struct di_displayid2 *displayid2, const uint8_t *data,
+ 		     size_t size, struct di_logger *logger);
+ 
++void
++_di_displayid2_finish(struct di_displayid2 *displayid2);
++
+ #endif
+diff --git a/include/libdisplay-info/displayid2.h b/include/libdisplay-info/displayid2.h
+index 028a2d9..27b147b 100644
+--- a/include/libdisplay-info/displayid2.h
++++ b/include/libdisplay-info/displayid2.h
+@@ -23,6 +23,14 @@ struct di_displayid2;
+ int
+ di_displayid2_get_revision(const struct di_displayid2 *displayid2);
+ 
++/**
++ * Get DisplayID v2 data blocks.
++ *
++ * The returned array is NULL-terminated.
++ */
++const struct di_displayid2_data_block *const *
++di_displayid2_get_data_blocks(const struct di_displayid2 *displayid2);
++
+ /**
+  * Product primary use case identifier, defined in table 2-3.
+  */
+@@ -47,10 +55,67 @@ enum di_displayid2_product_primary_use_case {
+ 	DI_DISPLAYID2_PRODUCT_PRIMARY_USE_CASE_HMD_AR = 0x08,
+ };
+ 
++/**
++ * DisplayID v2 data block tag.
++ */
++enum di_displayid2_data_block_tag {
++	/* Product Identification Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_PRODUCT_ID = 0x20,
++	/* Display Parameters Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_DISPLAY_PARAMS = 0x21,
++	/* Type VII Timing – Detailed Timing Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_TYPE_VII_TIMING = 0x22,
++	/* Type VIII Timing – Enumerated Timing Code Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_TYPE_VIII_TIMING = 0x23,
++	/* Type IX Timing – Formula-based Timing Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_TYPE_IX_TIMING = 0x24,
++	/* Dynamic Video Timing Range Limits Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_DYN_TIMING_RANGE_LIMITS = 0x25,
++	/* Display Interface Features Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_DISPLAY_INTERFACE_FEATURES = 0x26,
++	/* Stereo Display Interface Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_STEREO_DISPLAY_INTERFACE = 0x27,
++	/* Tiled Display Topology Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_TILED_DISPLAY_TOPO = 0x28,
++	/* ContainerID Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_CONTAINERID = 0x29,
++	/* Type X Timing – Formula-based Timing Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_TYPE_X_TIMING = 0x2A,
++	/* Adaptive-Sync Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_ADAPTIVE_SYNC = 0x2B,
++	/* ARVR_HMD Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_ARVR_HMD = 0x2C,
++	/* ARVR_Layer Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_ARVR_LAYER = 0x2D,
++	/* CTA-861 Data Block Encapsulation DisplayID Data Block */
++	DI_DISPLAYID2_DATA_BLOCK_CTA861 = 0x81,
++};
++
++/**
++ * A DisplayID v2 data block.
++ */
++struct di_displayid2_data_block;
++
++/**
++ * Get a DisplayID v2 data block tag.
++ */
++enum di_displayid2_data_block_tag
++di_displayid2_data_block_get_tag(const struct di_displayid2_data_block *data_block);
++
+ /**
+  * Get the DisplayID v2 product primary use case.
+  */
+ enum di_displayid2_product_primary_use_case
+ di_displayid2_get_product_primary_use_case(const struct di_displayid2 *displayid2);
+ 
++/**
++ * Get CTA data blocks from a DisplayID v2 CTA-861 data block.
++ *
++ * The returned array is NULL-terminated.
++ *
++ * Returns NULL if the data block tag isn't DI_DISPLAYID2_DATA_BLOCK_CTA861.
++ */
++const struct di_cta_data_block *const *
++di_displayid2_data_block_get_cta_data_blocks(const struct di_displayid2_data_block *data_block);
++
+ #endif
+diff --git a/info.c b/info.c
+index f901e06..08ef31b 100644
+--- a/info.c
++++ b/info.c
+@@ -13,7 +13,7 @@ const char *
+ pnp_id_table(const char *key);
+ 
+ static bool
+-di_cta_data_block_allowed_multiple(enum di_cta_data_block_tag tag)
++cta_data_block_allowed_multiple(enum di_cta_data_block_tag tag)
+ {
+ 	/* See CTA-861-H, 7.6 Multiple Instances of Data Blocks. */
+ 	switch (tag) {
+@@ -36,8 +36,43 @@ di_cta_data_block_allowed_multiple(enum di_cta_data_block_tag tag)
+ }
+ 
+ static const struct di_cta_data_block *
+-di_edid_get_cta_data_block(const struct di_edid *edid,
+-			   enum di_cta_data_block_tag tag)
++find_cta_data_block(const struct di_cta_data_block *const *blocks, enum di_cta_data_block_tag tag)
++{
++	size_t i;
++
++	for (i = 0; blocks[i] != NULL; i++) {
++		if (di_cta_data_block_get_tag(blocks[i]) == tag)
++			return blocks[i];
++	}
++
++	return NULL;
++}
++
++static const struct di_cta_data_block *
++displayid2_get_cta_data_block(const struct di_displayid2 *displayid2, enum di_cta_data_block_tag tag)
++{
++	size_t i;
++	const struct di_displayid2_data_block *const *data_blocks;
++	const struct di_cta_data_block *const *cta_data_blocks, *match;
++
++	data_blocks = di_displayid2_get_data_blocks(displayid2);
++	for (i = 0; data_blocks[i] != NULL; i++) {
++		cta_data_blocks = di_displayid2_data_block_get_cta_data_blocks(data_blocks[i]);
++		if (cta_data_blocks == NULL) {
++			continue;
++		}
++
++		match = find_cta_data_block(cta_data_blocks, tag);
++		if (match != NULL) {
++			return match;
++		}
++	}
++
++	return NULL;
++}
++
++static const struct di_cta_data_block *
++edid_get_cta_data_block(const struct di_edid *edid, enum di_cta_data_block_tag tag)
+ {
+ 	const struct di_edid_ext *const *ext;
+ 
+@@ -45,19 +80,32 @@ di_edid_get_cta_data_block(const struct di_edid *edid,
+ 	 * Here we do not handle blocks that are allowed to occur in
+ 	 * multiple instances.
+ 	 */
+-	assert(!di_cta_data_block_allowed_multiple(tag));
++	assert(!cta_data_block_allowed_multiple(tag));
+ 
+ 	for (ext = di_edid_get_extensions(edid); *ext; ext++) {
+ 		const struct di_edid_cta *cta;
+-		const struct di_cta_data_block *const *block;
+-
+-		if (di_edid_ext_get_tag(*ext) != DI_EDID_EXT_CEA)
+-			continue;
++		const struct di_displayid2 *displayid2;
++		const struct di_cta_data_block *match;
++
++		match = NULL;
++		switch (di_edid_ext_get_tag(*ext)) {
++		case DI_EDID_EXT_CEA:
++			cta = di_edid_ext_get_cta(*ext);
++			match = find_cta_data_block(di_edid_cta_get_data_blocks(cta), tag);
++			break;
++		case DI_EDID_EXT_DISPLAYID:
++			displayid2 = di_edid_ext_get_displayid2(*ext);
++			if (displayid2 == NULL) {
++				break;
++			}
++			match = displayid2_get_cta_data_block(displayid2, tag);
++			break;
++		default:
++			break; /* Ignore */
++		}
+ 
+-		cta = di_edid_ext_get_cta(*ext);
+-		for (block = di_edid_cta_get_data_blocks(cta); *block; block++) {
+-			if (di_cta_data_block_get_tag(*block) == tag)
+-				return *block;
++		if (match != NULL) {
++			return match;
+ 		}
+ 	}
+ 
+@@ -74,7 +122,7 @@ derive_edid_hdr_static_metadata(const struct di_edid *edid,
+ 	/* By default, everything unset and only traditional gamma supported. */
+ 	hsm->traditional_sdr = true;
+ 
+-	block = di_edid_get_cta_data_block(edid, DI_CTA_DATA_BLOCK_HDR_STATIC_METADATA);
++	block = edid_get_cta_data_block(edid, DI_CTA_DATA_BLOCK_HDR_STATIC_METADATA);
+ 	if (!block)
+ 		return;
+ 
+@@ -155,7 +203,7 @@ derive_edid_supported_signal_colorimetry(const struct di_edid *edid,
+ 
+ 	/* Defaults to all unsupported. */
+ 
+-	block = di_edid_get_cta_data_block(edid, DI_CTA_DATA_BLOCK_COLORIMETRY);
++	block = edid_get_cta_data_block(edid, DI_CTA_DATA_BLOCK_COLORIMETRY);
+ 	if (!block)
+ 		return;
+ 
+diff --git a/test/data/README.md b/test/data/README.md
+index 69a5817..372413c 100644
+--- a/test/data/README.md
++++ b/test/data/README.md
+@@ -40,6 +40,7 @@ project:
+ name | source
+ ---- | ------
+ amazon-fire-tv-48	| display
++asus-ux3405		| display
+ ayaneo-wxga		| display
+ cvt			| handcrafted
+ goldstar-e2441		| display
+diff --git a/test/data/asus-ux3405.diff b/test/data/asus-ux3405.diff
+new file mode 100644
+index 0000000..76dbedd
+--- /dev/null
++++ b/test/data/asus-ux3405.diff
+@@ -0,0 +1,94 @@
++--- ref
+++++ di
++@@ -26,7 +26,6 @@
++                  Vfront    8 Vsync   8 Vback 1832 Vpol N
++     Display Range Limits:
++       Monitor ranges (Range Limits Only): 48-120 Hz V, 218-218 kHz H, max dotclock 660 MHz
++-    Manufacturer-Specified Display Descriptor (0x00): 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 '................'
++     Alphanumeric Data String: 'ATNA40CU06-0 '
++   Extension blocks: 1
++ Checksum: 0x25
++@@ -35,82 +34,19 @@
++ 
++ Block 1, DisplayID Extension Block:
++   Version: 2.0
++-  Extension Count: 0
++   Display Product Primary Use Case: None of the listed primary use cases; generic display
++-  Product Identification Data Block (0x20), OUI 4C-83-00:
++-    Product Code: 16797
++-    Year of Manufacture: 2032
+++  Product Identification Data Block (0x20):
++   Display Parameters Data Block (0x21):
++-    Image size: 300.0 mm x 190.0 mm
++-    Display native pixel format: 2880x1800
++-    Scan Orientation: Left to Right, Top to Bottom
++-    Luminance Information: Minimum guaranteed value
++-    Color Information: CIE 1931
++-    Audio Speaker Information: integrated
++-    Native Color Chromaticity:
++-      Primary #1:  (0.683105, 0.315918)
++-      Primary #2:  (0.245117, 0.714111)
++-      Primary #3:  (0.139893, 0.043945)
++-      White Point: (0.312744, 0.329102)
++-    Native Maximum Luminance (Full Coverage): 400.000000 cd/m^2
++-    Native Maximum Luminance (10% Rectangular Coverage): 616.000000 cd/m^2
++-    Native Minimum Luminance: 0.000500 cd/m^2
++-    Native Color Depth: 12 bpc
++-    Display Device Technology: Organic LED
++-    Native Gamma EOTF: 2.20
++   Display Interface Features Data Block:
++-    Supported bpc for RGB encoding: 6, 8, 10
++-    Supported bpc for YCbCr 4:4:4 encoding: 8, 10
++-    Supported bpc for YCbCr 4:2:2 encoding: 8, 10
++-    Supported color space and EOTF standard combination 1: DCI-P3, BT.2020/SMPTE ST 2084
++   Video Timing Modes Type 7 - Detailed Timings Data Block:
++-    DTD:  2880x1800  120.000294 Hz  16:10   218.881 kHz    652.264000 MHz (aspect 16:10, no 3D stereo, preferred)
++-               Hfront   32 Hsync   8 Hback   60 Hpol N
++-               Vfront    8 Vsync   8 Vback    8 Vpol N
++   CTA-861 DisplayID Data Block:
++-  Vendor-Specific Data Block (AMD), OUI 00-00-1A:
++-    Version: 3
++-    Feature Caps: 0x03
++-    Minimum Refresh Rate: 48 Hz
++-    Maximum Refresh Rate: 120 Hz
++-    Flags 1.x: 0x00
++-    Flags 2.x: 0xa0
++-    Maximum luminance: 116 (616.884 cd/m^2)
++-    Minimum luminance: 2 (0.000 cd/m^2)
++-    Unknown: 0x60 0x02
++-  Colorimetry Data Block:
++-    BT2020RGB
++-  HDR Static Metadata Data Block:
++-    Electro optical transfer functions:
++-      Traditional gamma - SDR luminance range
++-      SMPTE ST2084
++-    Supported static metadata descriptors:
++-      Static metadata type 1
++-    Desired content max luminance: 116 (616.884 cd/m^2)
++-    Desired content max frame-average luminance: 96 (400.000 cd/m^2)
++-    Desired content min luminance: 2 (0.000 cd/m^2)
++-  Checksum: 0x91
++ Checksum: 0x90
++ 
++ ----------------
++ 
++-Warnings:
++-
++-Block 0, Base EDID:
++-  Missing Display Product Name.
++-Block 1, DisplayID Extension Block:
++-  Product Identification Data Block (0x20), OUI 4C-83-00: Unknown OUI 4C-83-00.
++-  Colorimetry Data Block: Set the sRGB colorimetry bit to avoid interop issues.
++-EDID:
++-  Base EDID: Some timings are out of range of the Monitor Ranges:
++-    Horizontal Freq: 218.880 - 218.882 kHz (Monitor: 218.000 - 218.000 kHz)
++-    Could be due to a Monitor Range off-by-one rounding issue
++-
++ Failures:
++ 
++ Block 0, Base EDID:
++   Display Range Limits: Byte 11 is 0x00 instead of 0x0a.
++   Display Range Limits: Bytes 12-17 must be 0x20.
++-  Alphanumeric Data String: No newline, but one or more trailing spaces.
++-
++ EDID conformity: FAIL
+diff --git a/test/data/asus-ux3405.edid b/test/data/asus-ux3405.edid
+new file mode 100644
+index 0000000000000000000000000000000000000000..9a0d15a5261e55b674361aa471d055b0cac3e108
+GIT binary patch
+literal 256
+zcmZSh4+acA&2t?YKtO?!WviTU1@rlf>jLezDRT#eFfcGMqJh)@98xxLSd=SpbTH`c
+z6<}bHW?*3W%V1D(>y{HE$P{!86a2^E7~<z>V&EKVV5V!Jz^GcFP|3ugz`*0v%m8x$
+zgCc|M4(=Rw2W}2_hIg+5-dx^h>%`6I8sZRlAwfbwxk8PBlbwy3fq@}_fkBBu<oRdL
+zR(tMb26+Z{26lFF5XsQUAYUxSz`)FGP{FXEgeifk0_39J$E*zu&)8TQOA?qse1?e=
+E0IE+l0RR91
+
+literal 0
+HcmV?d00001
+
+diff --git a/test/data/asus-ux3405.print b/test/data/asus-ux3405.print
+new file mode 100644
+index 0000000..001fc57
+--- /dev/null
++++ b/test/data/asus-ux3405.print
+@@ -0,0 +1,14 @@
++make: Samsung Display Corp.
++model: 0x419D
++serial: {null}
++HDR static metadata:
++luminance 0.000379-616.884338, maxFALL 400.000000
++metadata type1=yes
++EOTF tSDR=yes, tHDR=no, PQ=yes, HLG=no
++default color primaries:
++    red: 0.683, 0.316
++  green: 0.245, 0.714
++   blue: 0.140, 0.044
++default white: 0.312, 0.329
++default gamma: 2.20
++signal colorimetry: BT2020_RGB
+diff --git a/test/data/asus-ux3405.ref b/test/data/asus-ux3405.ref
+new file mode 100644
+index 0000000..13148a3
+--- /dev/null
++++ b/test/data/asus-ux3405.ref
+@@ -0,0 +1,116 @@
++Block 0, Base EDID:
++  EDID Structure Version & Revision: 1.4
++  Vendor & Product Identification:
++    Manufacturer: SDC
++    Model: 16797
++    Made in: 2022
++  Basic Display Parameters & Features:
++    Digital display
++    Bits per primary color channel: 10
++    DisplayPort interface
++    Maximum image size: 30 cm x 19 cm
++    Gamma: 2.20
++    Supported color formats: RGB 4:4:4
++    First detailed timing includes the native pixel format and preferred refresh rate
++    Display supports continuous frequencies
++  Color Characteristics:
++    Red  : 0.6826, 0.3164
++    Green: 0.2451, 0.7138
++    Blue : 0.1396, 0.0439
++    White: 0.3125, 0.3291
++  Established Timings I & II: none
++  Standard Timings: none
++  Detailed Timing Descriptors:
++    DTD 1:  2880x1800   60.000699 Hz  16:10   218.883 kHz    652.270000 MHz (302 mm x 189 mm)
++                 Hfront   32 Hsync   8 Hback   60 Hpol P
++                 Vfront    8 Vsync   8 Vback 1832 Vpol N
++    Display Range Limits:
++      Monitor ranges (Range Limits Only): 48-120 Hz V, 218-218 kHz H, max dotclock 660 MHz
++    Manufacturer-Specified Display Descriptor (0x00): 00 00 00 00 00 00 00 00 00 00 00 01 00 00 00 00 '................'
++    Alphanumeric Data String: 'ATNA40CU06-0 '
++  Extension blocks: 1
++Checksum: 0x25
++
++----------------
++
++Block 1, DisplayID Extension Block:
++  Version: 2.0
++  Extension Count: 0
++  Display Product Primary Use Case: None of the listed primary use cases; generic display
++  Product Identification Data Block (0x20), OUI 4C-83-00:
++    Product Code: 16797
++    Year of Manufacture: 2032
++  Display Parameters Data Block (0x21):
++    Image size: 300.0 mm x 190.0 mm
++    Display native pixel format: 2880x1800
++    Scan Orientation: Left to Right, Top to Bottom
++    Luminance Information: Minimum guaranteed value
++    Color Information: CIE 1931
++    Audio Speaker Information: integrated
++    Native Color Chromaticity:
++      Primary #1:  (0.683105, 0.315918)
++      Primary #2:  (0.245117, 0.714111)
++      Primary #3:  (0.139893, 0.043945)
++      White Point: (0.312744, 0.329102)
++    Native Maximum Luminance (Full Coverage): 400.000000 cd/m^2
++    Native Maximum Luminance (10% Rectangular Coverage): 616.000000 cd/m^2
++    Native Minimum Luminance: 0.000500 cd/m^2
++    Native Color Depth: 12 bpc
++    Display Device Technology: Organic LED
++    Native Gamma EOTF: 2.20
++  Display Interface Features Data Block:
++    Supported bpc for RGB encoding: 6, 8, 10
++    Supported bpc for YCbCr 4:4:4 encoding: 8, 10
++    Supported bpc for YCbCr 4:2:2 encoding: 8, 10
++    Supported color space and EOTF standard combination 1: DCI-P3, BT.2020/SMPTE ST 2084
++  Video Timing Modes Type 7 - Detailed Timings Data Block:
++    DTD:  2880x1800  120.000294 Hz  16:10   218.881 kHz    652.264000 MHz (aspect 16:10, no 3D stereo, preferred)
++               Hfront   32 Hsync   8 Hback   60 Hpol N
++               Vfront    8 Vsync   8 Vback    8 Vpol N
++  CTA-861 DisplayID Data Block:
++  Vendor-Specific Data Block (AMD), OUI 00-00-1A:
++    Version: 3
++    Feature Caps: 0x03
++    Minimum Refresh Rate: 48 Hz
++    Maximum Refresh Rate: 120 Hz
++    Flags 1.x: 0x00
++    Flags 2.x: 0xa0
++    Maximum luminance: 116 (616.884 cd/m^2)
++    Minimum luminance: 2 (0.000 cd/m^2)
++    Unknown: 0x60 0x02
++  Colorimetry Data Block:
++    BT2020RGB
++  HDR Static Metadata Data Block:
++    Electro optical transfer functions:
++      Traditional gamma - SDR luminance range
++      SMPTE ST2084
++    Supported static metadata descriptors:
++      Static metadata type 1
++    Desired content max luminance: 116 (616.884 cd/m^2)
++    Desired content max frame-average luminance: 96 (400.000 cd/m^2)
++    Desired content min luminance: 2 (0.000 cd/m^2)
++  Checksum: 0x91
++Checksum: 0x90
++
++----------------
++
++Warnings:
++
++Block 0, Base EDID:
++  Missing Display Product Name.
++Block 1, DisplayID Extension Block:
++  Product Identification Data Block (0x20), OUI 4C-83-00: Unknown OUI 4C-83-00.
++  Colorimetry Data Block: Set the sRGB colorimetry bit to avoid interop issues.
++EDID:
++  Base EDID: Some timings are out of range of the Monitor Ranges:
++    Horizontal Freq: 218.880 - 218.882 kHz (Monitor: 218.000 - 218.000 kHz)
++    Could be due to a Monitor Range off-by-one rounding issue
++
++Failures:
++
++Block 0, Base EDID:
++  Display Range Limits: Byte 11 is 0x00 instead of 0x0a.
++  Display Range Limits: Bytes 12-17 must be 0x20.
++  Alphanumeric Data String: No newline, but one or more trailing spaces.
++
++EDID conformity: FAIL
+diff --git a/test/data/jdi-lpm135m467-edp.diff b/test/data/jdi-lpm135m467-edp.diff
+index c6b3f3c..c5167a0 100644
+--- a/test/data/jdi-lpm135m467-edp.diff
++++ b/test/data/jdi-lpm135m467-edp.diff
+@@ -1,6 +1,6 @@
+ --- ref
+ +++ di
+-@@ -36,32 +36,9 @@
++@@ -36,32 +36,13 @@
+  
+  Block 1, DisplayID Extension Block:
+    Version: 2.0
+@@ -22,8 +22,8 @@
+ -Block 0, Base EDID:
+ -  Missing Display Product Name.
+ -
+--Failures:
+--
++ Failures:
++ 
+ -Block 0, Base EDID:
+ -  Alphanumeric Data String: No newline, but one or more trailing spaces.
+ -  Alphanumeric Data String: No newline, but one or more trailing spaces.
+@@ -33,5 +33,6 @@
+ -  DisplayID: Missing DisplayID Type VII Detailed Timing Data Block.
+ -  DisplayID: DisplayID expects at least one preferred timing.
+ -
+--EDID conformity: FAIL
+-+EDID conformity: PASS
+++Block 1, DisplayID Extension Block:
+++  Padding: Contains non-zero bytes.
++ EDID conformity: FAIL
+diff --git a/test/meson.build b/test/meson.build
+index 1148bdb..a3b3759 100644
+--- a/test/meson.build
++++ b/test/meson.build
+@@ -13,6 +13,7 @@ test_cases = [
+ 	'acer-p1276',
+ 	'amazon-fire-tv-48',
+ 	'apple-xdr-dp',
++	'asus-ux3405',
+ 	'ayaneo-wxga',
+ 	'cta-timings',
+ 	'cta-timings',

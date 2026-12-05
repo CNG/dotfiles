@@ -1,0 +1,46 @@
+# Maintainer: CNG
+# Based on Arch Linux's libdisplay-info PKGBUILD.
+pkgname=libdisplay-info
+pkgver=0.3.0
+pkgrel=2
+pkgdesc='EDID and DisplayID library with DisplayID 2.0 CTA HDR parsing'
+url='https://gitlab.freedesktop.org/emersion/libdisplay-info'
+arch=(x86_64)
+license=(MIT)
+depends=(glibc)
+makedepends=(git hwdata meson ninja python)
+provides=(libdisplay-info.so)
+_archive="$pkgname-$pkgver"
+source=(
+	"$url/-/releases/$pkgver/downloads/$_archive.tar.xz"
+	"$url/-/releases/$pkgver/downloads/$_archive.tar.xz.sig"
+	'displayid2-cta-hdr.patch'
+	'libdisplay-info-0.3-cta-api.patch'
+)
+sha256sums=(
+	'6ae77cd937f9cf7d1321d35c116062c4911e8447010a6a713ac4286f7a9d5987'
+	'SKIP'
+	'511eb272a959949df1183a47880b2b256708e4b36c734f7b0ef9ee3c754f6a0c'
+	'0f6cccf6930284266a3bc30d80a5719a31341d720e79665a267c48b3d38d2251'
+)
+validpgpkeys=('34FF9526CFEF0E97A340E2E40FDE7BE0E88F5E48')
+
+prepare() {
+	cd "$srcdir/$_archive"
+	GIT_CEILING_DIRECTORIES="$srcdir" git apply --verbose "$srcdir/displayid2-cta-hdr.patch"
+	GIT_CEILING_DIRECTORIES="$srcdir" git apply --verbose "$srcdir/libdisplay-info-0.3-cta-api.patch"
+}
+
+build() {
+	meson setup --prefix=/usr --buildtype=plain "$srcdir/$_archive" build
+	ninja -C build
+}
+
+check() {
+	meson test -C build --no-rebuild --print-errorlogs
+}
+
+package() {
+	DESTDIR="$pkgdir" ninja -C build install
+	install -Dm0644 -t "$pkgdir/usr/share/licenses/$pkgname/" "$_archive/LICENSE"
+}
