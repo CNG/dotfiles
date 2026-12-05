@@ -5,8 +5,11 @@ SCALING: TRUE
 AUTO_SCALE: FALSE
 AUTO_SCALE_MIN: 1
 AUTO_SCALE_MAX: -1
+# DP-1 is DP thru dock, DP-3 is rear USB-C, DP-8 is unknown
 ORDER:
   - 'DP-1'
+  - 'DP-3'
+  - 'DP-8'
   - 'eDP-1'
 SCALE:
   - NAME_DESC: PHL 328E1

@@ -17,6 +17,12 @@
     path: /usr/share/backgrounds
     state: directory
 
+- name: Push greeter background for 5K
+  copy:
+    src: taipei_cyberpunk_5120x2160.png
+    dest: /usr/share/backgrounds/greeter_5120.jpg
+    mode: 0666
+
 - name: Push greeter background for 4K
   copy:
     src: taipei_cyberpunk_3840x2160.png
